@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Friend - Control Panel</title>
+    
+    <link rel="manifest" href="data:application/json;base64,ewogICJuYW1lIjogIkZyaWVuZCIsCiAgInNob3J0X25hbWUiOiAiRnJpZW5kIiwKICAic3RhcnRfdXJsIjogIi4iLAogICJkaXNwbGF5IjogInN0YW5kYWxvbmUiLAogICJiYWNrZ3JvdW5kX2NvbG9yIjogIiNmZmZkMDAsIiwKICAidGhlbWVfY29sb3IiOiAiI2ZmZmQwMCIsCiAgImljb25zIjogWygeyAic3JjIjogImh0dHBzOi8vY2RuLWljb25zLXBuZy5mbGF0aWNvbi5jb20vNTEyLzM2MDcvMzYwNzQ0NC5wbmciLCAic2l6ZXMiOiAiNTEyeDUxMiIsICJ0eXBlIjogImltYWdlL3BuZyIgfSBdCn0=">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    
+    <style>
+        body { -webkit-tap-highlight-color: transparent; background: #f0f2f5; font-family: sans-serif; }
+        .msg-bubble { max-width: 80%; padding: 10px 14px; border-radius: 20px; font-size: 14px; position: relative; }
+        .sent { background: #0084ff; color: white; align-self: flex-end; border-bottom-right-radius: 4px; }
+        .received { background: #ffffff; color: black; align-self: flex-start; border-bottom-left-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.1); }
+        .support-float { position: fixed; bottom: 85px; right: 20px; width: 55px; height: 55px; background: #ff3b30; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; z-index: 1000; box-shadow: 0 4px 15px rgba(0,0,0,0.3); border: 2px solid white; cursor: pointer; }
+        .admin-modal { background: rgba(0,0,0,0.9); z-index: 10000; position: fixed; inset: 0; overflow-y: auto; padding: 20px; color: white; }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <div id="login-box" class="fixed inset-0 bg-[#ffd700] z-[9000] flex flex-col items-center justify-center p-8">
+        <h1 class="text-7xl font-black mb-1 italic text-gray-900">Friend</h1>
+        <p class="text-[10px] opacity-60 tracking-[0.3em] font-bold uppercase mb-12 text-black">Control & Secure</p>
+        <input type="text" id="my-name" class="w-full max-w-xs p-5 rounded-3xl text-center font-bold outline-none shadow-xl border-4 border-white" placeholder="আপনার নাম...">
+        <button onclick="initApp()" class="mt-8 bg-black text-white px-16 py-4 rounded-full font-black text-xl shadow-2xl active:scale-95 transition-all">শুরু করুন</button>
+        <button onclick="openAdmin()" class="mt-20 text-[10px] opacity-20">অ্যাডমিন প্যানেল</button>
+    </div>
+
+    <div id="main-app" class="hidden flex flex-col h-full bg-white">
+        <header class="p-4 flex justify-between items-center border-b shadow-sm">
+            <h2 class="font-black text-2xl italic text-gray-800">Friend</h2>
+            <div id="plan-badge" class="text-[10px] font-bold px-3 py-1 rounded-full uppercase">Checking...</div>
+        </header>
+        <div id="user-list" class="flex-1 overflow-y-auto"></div>
+    </div>
+
+    <div id="admin-panel" class="admin-modal hidden">
+        <div class="flex justify-between items-center mb-6">
+            <h2 class="text-2xl font-black">Admin Control</h2>
+            <button onclick="closeAdmin()" class="text-3xl">✕</button>
+        </div>
+        
+        <div class="mb-8 bg-white/10 p-4 rounded-2xl border border-white/20">
+            <h3 class="text-sm font-bold mb-3 text-yellow-400">Payment QR Update</h3>
+            <input type="text" id="qr-url-input" class="w-full p-3 bg-black/50 rounded-xl mb-2 text-sm outline-none" placeholder="QR ইমেজের লিংক দিন">
+            <button onclick="updateQR()" class="bg-blue-600 w-full p-2 rounded-xl text-sm font-bold">QR আপডেট করুন</button>
+        </div>
+
+        <h3 class="text-sm font-bold mb-3 text-green-400">User Subscriptions</h3>
+        <div id="admin-user-list" class="space-y-3">
+            </div>
+    </div>
+
+    <div id="chat-screen" class="fixed inset-0 z-[500] hidden flex flex-col bg-[#f0f2f5]">
+        <div class="p-3 flex items-center gap-3 border-b bg-white shadow-sm">
+            <button onclick="exitChat()" class="text-2xl px-2 text-blue-600">✕</button>
+            <div class="flex-1">
+                <p id="chat-partner-name" class="font-black"></p>
+                <p class="text-[9px] text-green-500 font-bold">ONLINE</p>
+            </div>
+            <button onclick="checkAndCall()" class="p-3 bg-blue-50 rounded-full text-blue-600">📞</button>
+        </div>
+        <div id="messages" class="flex-1 overflow-y-auto p-4 flex flex-col space-y-3"></div>
+        <div class="p-3 bg-white border-t flex items-center gap-2">
+            <label class="p-2 cursor-pointer"><input type="file" id="media-in" class="hidden" accept="image/*,video/*" onchange="sendMedia()">📎</label>
+            <input type="text" id="msg-in" class="flex-1 p-3 rounded-2xl bg-gray-100 outline-none" placeholder="Aa">
+            <button onclick="sendText()" class="text-blue-600 font-bold px-4">পাঠান</button>
+        </div>
+    </div>
+
+    <div id="sos-btn" onclick="toggleSupport()" class="hidden support-float">🆘</div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyD4L7F16TBVxYlPBcL-W1PCvibDmW48MRc",
+            databaseURL: "https://sasta-bazaar-5a1f6-default-rtdb.firebaseio.com",
+            projectId: "sasta-bazaar-5a1f6",
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let myName = "", targetUser = "", myPlan = "trial";
+
+        // --- App Logic ---
+        function initApp() {
+            myName = document.getElementById('my-name').value.trim();
+            if(!myName) return;
+
+            db.ref('users/' + myName).on('value', s => {
+                if(s.val()) {
+                    myPlan = s.val().plan;
+                    const badge = document.getElementById('plan-badge');
+                    badge.innerText = myPlan === 'active' ? "PREMIUM" : "TRIAL (5 MIN)";
+                    badge.className = myPlan === 'active' ? "text-[10px] font-bold px-3 py-1 rounded-full uppercase bg-green-100 text-green-600" : "text-[10px] font-bold px-3 py-1 rounded-full uppercase bg-red-100 text-red-600";
+                }
+            });
+
+            db.ref('users/' + myName).update({ name: myName, joined: Date.now(), isOnline: true, plan: 'trial', secs: 0 });
+            db.ref('users/' + myName + '/isOnline').onDisconnect().set(false);
+
+            document.getElementById('login-box').style.display = 'none';
+            document.getElementById('main-app').classList.remove('hidden');
+            document.getElementById('sos-btn').classList.remove('hidden');
+            loadUsers();
+        }
+
+        function loadUsers() {
+            db.ref('users').on('value', snap => {
+                const list = document.getElementById('user-list');
+                const adminList = document.getElementById('admin-user-list');
+                list.innerHTML = ""; adminList.innerHTML = "";
+                
+                snap.forEach(u => {
+                    const d = u.val();
+                    // Normal List
+                    if(u.key !== myName) {
+                        const div = document.createElement('div');
+                        div.className = "p-4 border-b flex items-center gap-4 active:bg-gray-100";
+                        div.innerHTML = `<div class="w-12 h-12 bg-blue-600 text-white rounded-full flex items-center justify-center font-bold">${d.name[0]}</div>
+                                         <div class="flex-1"><p class="font-bold">${d.name}</p><p class="text-[9px] text-green-500 uppercase">Online</p></div>`;
+                        div.onclick = () => openChat(d.name);
+                        list.appendChild(div);
+                    }
+                    
+                    // Admin List
+                    const aDiv = document.createElement('div');
+                    aDiv.className = "flex justify-between items-center bg-white/5 p-3 rounded-xl border border-white/10";
+                    aDiv.innerHTML = `<div><p class="font-bold text-sm">${d.name}</p><p class="text-[10px] opacity-60">${d.plan === 'active' ? '✅ Premium' : '⏳ Trial'}</p></div>
+                                      <div class="flex gap-2">
+                                        <button onclick="setPlan('${d.name}', 'active')" class="bg-green-600 text-[10px] px-3 py-1 rounded-lg">Active</button>
+                                        <button onclick="setPlan('${d.name}', 'trial')" class="bg-red-600 text-[10px] px-3 py-1 rounded-lg">Trial</button>
+                                      </div>`;
+                    adminList.appendChild(aDiv);
+                });
+            });
+        }
+
+        // --- Admin Functions ---
+        function openAdmin() {
+            const pass = prompt("Enter Master Password:");
+            if(pass === "787648255") {
+                document.getElementById('admin-panel').classList.remove('hidden');
+            } else { alert("Wrong Password!"); }
+        }
+
+        function closeAdmin() { document.getElementById('admin-panel').classList.add('hidden'); }
+
+        function setPlan(user, planType) {
+            db.ref('users/' + user).update({ plan: planType, secs: 0 });
+            alert(user + " এর প্ল্যান " + planType + " এ সেট করা হয়েছে।");
+        }
+
+        function updateQR() {
+            const url = document.getElementById('qr-url-input').value;
+            db.ref('admin/settings').update({ qr_code: url });
+            alert("QR কোড আপডেট করা হয়েছে।");
+        }
+
+        // --- Chat & Tools ---
+        function openChat(u) {
+            targetUser = u;
+            document.getElementById('chat-screen').classList.remove('hidden');
+            document.getElementById('chat-partner-name').innerText = u;
+            listenMsgs();
+        }
+
+        function exitChat() { document.getElementById('chat-screen').classList.add('hidden'); }
+
+        function checkAndCall() {
+            if(myPlan === 'active') {
+                alert("Calling " + targetUser + "...");
+                // WebRTC calling code here
+            } else {
+                db.ref('users/' + myName).once('value', s => {
+                    if(s.val().secs < 300) { alert("Calling " + targetUser + " (Trial Mode)..."); }
+                    else { 
+                        db.ref('admin/settings').once('value', s => {
+                            alert("৫ মিনিট শেষ! এই কিউআর লিংকে রিচার্জ করুন: " + (s.val().qr_code || "অ্যাডমিন এখনও কিউআর দেয়নি"));
+                        });
+                    }
+                });
+            }
+        }
+
+        function sendText() {
+            const t = document.getElementById('msg-in').value.trim();
+            if(!t) return;
+            const room = [myName, targetUser].sort().join("_");
+            db.ref(`chats/${room}`).push({ from: myName, text: t, type: 'text', time: Date.now() });
+            document.getElementById('msg-in').value = "";
+        }
+
+        function listenMsgs() {
+            const room = [myName, targetUser].sort().join("_");
+            db.ref(`chats/${room}`).on('value', snap => {
+                const box = document.getElementById('messages');
+                box.innerHTML = "";
+                snap.forEach(s => {
+                    const d = s.val();
+                    const div = document.createElement('div');
+                    div.className = d.from === myName ? "msg-bubble sent" : "msg-bubble received";
+                    div.innerText = d.text;
+                    box.appendChild(div);
+                });
+                box.scrollTop = box.scrollHeight;
+            });
+        }
+    </script>
+</body>
+</html>
